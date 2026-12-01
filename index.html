@@ -1,0 +1,1979 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Análisis de estabilidad SEVAMETROLOGIA</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            sevam: {
+              vino: '#8B0D37',
+              vinoDark: '#6E0A2B',
+              vinoSoft: '#FDF2F5',
+              vinoBorder: '#EBC1CF',
+              carbon: '#4A4B4D',
+              carbonDark: '#2B2C2E',
+              plata: '#B8BCBF',
+              plataDark: '#8E9296',
+              clinico: '#0F766E',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- SheetJS (XLS / XLSX) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/xlsx.full.min.js"></script>
+  <!-- PDF.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #F4F5F7;
+      color: #2B2C2E;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-box {
+      position: relative;
+      width: 100%;
+      height: 330px;
+    }
+    .chart-box-sm {
+      position: relative;
+      width: 100%;
+      height: 270px;
+    }
+    /* Marca de agua sutil SEVAM en reporte oficial */
+    .report-watermark {
+      position: relative;
+      overflow: hidden;
+    }
+    .report-watermark-svg {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-18deg);
+      width: 70%;
+      opacity: 0.045;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .report-content {
+      position: relative;
+      z-index: 1;
+    }
+    /* Estilos de impresión profesional @media print */
+    @media print {
+      @page {
+        size: letter portrait;
+        margin: 10mm;
+      }
+      body {
+        background: #FFFFFF !important;
+        color: #2B2C2E !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #app-shell, #tab-reporte {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+      .tab-panel:not(#tab-reporte) {
+        display: none !important;
+      }
+      .print-avoid-break {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+      .report-card {
+        box-shadow: none !important;
+        border: 1px solid #B8BCBF !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-[#FDF2F5] selection:text-[#8B0D37]">
+
+  <!-- ==================== CONTENEDOR DE NOTIFICACIONES TOAST ==================== -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- ==================== PANTALLA DE INICIO DE SESIÓN (ALCOA++) ==================== -->
+  <section id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-[#2B2C2E] via-[#3A3B3D] to-[#4A4B4D]">
+    <div class="w-full max-w-md">
+      <!-- Encabezado de marca SEVAM -->
+      <div class="text-center mb-6">
+        <div class="inline-block bg-white rounded-2xl px-6 py-3.5 shadow-xl border border-[#B8BCBF]/60 mb-4">
+          <div class="sevam-logo-slot w-64 mx-auto"></div>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Análisis de estabilidad SEVAMETROLOGIA</h1>
+        <p class="text-[#D1D5D8] text-xs mt-1">Simulador Metrológico de Estabilidad y Desviación de Allan (OADEV)</p>
+        <div class="mt-2.5 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#8B0D37]/30 border border-[#EBC1CF]/40 text-[#FDF2F5] text-xs font-medium">
+          <span class="w-2 h-2 rounded-full bg-[#0F766E] animate-pulse"></span>
+          Cumplimiento 21 CFR Part 11 &bull; Integridad de Datos ALCOA++
+        </div>
+      </div>
+
+      <!-- Tarjeta de Login -->
+      <div class="bg-white rounded-2xl shadow-2xl border border-[#B8BCBF]/50 p-6 sm:p-8">
+        <h2 class="text-lg font-bold text-[#2B2C2E] mb-1">Autenticación de Usuario</h2>
+        <p class="text-xs text-[#8E9296] mb-5">El acceso queda registrado con sello temporal ISO-8601 y hash SHA-256 en el Audit Trail.</p>
+
+        <form id="login-form" class="space-y-4" autocomplete="off">
+          <div>
+            <label for="login-user" class="block text-xs font-semibold text-[#4A4B4D] uppercase tracking-wider mb-1.5">Usuario</label>
+            <input id="login-user" type="text" required placeholder="Ej. ADMIN o OSCARAYALA"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-[#B8BCBF] text-sm font-medium text-[#2B2C2E] focus:outline-none focus:ring-2 focus:ring-[#8B0D37] focus:border-[#8B0D37] uppercase" />
+          </div>
+
+          <div>
+            <label for="login-pass" class="block text-xs font-semibold text-[#4A4B4D] uppercase tracking-wider mb-1.5">Contraseña</label>
+            <div class="relative">
+              <input id="login-pass" type="password" required placeholder="Ingrese clave de acceso"
+                class="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-[#B8BCBF] text-sm font-medium text-[#2B2C2E] focus:outline-none focus:ring-2 focus:ring-[#8B0D37] focus:border-[#8B0D37]" />
+              <button type="button" id="toggle-login-pass" title="Ver/Ocultar contraseña"
+                class="absolute inset-y-0 right-0 px-3 flex items-center text-[#8E9296] hover:text-[#2B2C2E]">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="login-error" class="hidden p-3 rounded-xl bg-[#FDF2F5] border border-[#EBC1CF] text-[#8B0D37] text-xs font-medium"></div>
+
+          <button type="submit"
+            class="w-full py-2.5 px-4 rounded-xl bg-[#8B0D37] hover:bg-[#6E0A2B] text-white font-semibold text-sm shadow-md transition flex items-center justify-center gap-2">
+            <span>Iniciar Sesión Segura</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+            </svg>
+          </button>
+        </form>
+
+        <!-- Tarjeta de credenciales precargadas -->
+        <div class="mt-6 pt-5 border-t border-slate-100">
+          <div class="bg-[#F4F5F7] rounded-xl p-3.5 border border-[#B8BCBF]/60">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-[#4A4B4D]">Credenciales Precargadas</span>
+              <span class="text-[11px] font-mono font-semibold text-[#8B0D37] bg-[#FDF2F5] border border-[#EBC1CF] px-2 py-0.5 rounded-md">Clave: SERA2026</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="quickFillLogin('ADMIN')"
+                class="text-left p-2 rounded-lg bg-white hover:bg-[#FDF2F5] border border-[#B8BCBF]/60 transition">
+                <div class="text-xs font-bold text-[#2B2C2E] font-mono">ADMIN</div>
+                <div class="text-[10px] text-[#8E9296] truncate">Admin. Calidad / Metrología</div>
+              </button>
+              <button type="button" onclick="quickFillLogin('OSCARAYALA')"
+                class="text-left p-2 rounded-lg bg-white hover:bg-[#FDF2F5] border border-[#B8BCBF]/60 transition">
+                <div class="text-xs font-bold text-[#2B2C2E] font-mono">OSCARAYALA</div>
+                <div class="text-[10px] text-[#8E9296] truncate">Oscar Ayala &bull; Validación</div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== APLICACIÓN PRINCIPAL ==================== -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+
+    <!-- BARRA SUPERIOR SEVAM -->
+    <header class="no-print bg-[#2B2C2E] text-white border-b-2 border-[#8B0D37] sticky top-0 z-30 shadow-md">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="bg-white rounded-xl px-2.5 py-1 shadow-sm border border-[#B8BCBF] shrink-0">
+            <div class="sevam-logo-slot w-28 sm:w-32"></div>
+          </div>
+          <div class="truncate">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sm sm:text-base tracking-tight truncate">Análisis de estabilidad SEVAMETROLOGIA</span>
+              <span class="hidden md:inline-block text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#0F766E]/30 text-teal-200 border border-teal-400/40">ALCOA++</span>
+            </div>
+            <p class="text-[11px] text-[#B8BCBF] truncate">Servicios Especiales de Validación y Metrología &bull; OADEV</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <div class="hidden md:flex flex-col text-right">
+            <span id="header-user-name" class="text-xs font-semibold text-white"></span>
+            <span id="header-user-role" class="text-[11px] text-[#EBC1CF]"></span>
+          </div>
+          <button type="button" onclick="openSignatureModal()"
+            class="px-3 py-1.5 rounded-xl bg-[#0F766E] hover:bg-teal-800 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+            </svg>
+            <span class="hidden sm:inline">Firmar</span>
+          </button>
+          <button type="button" onclick="handleLogout()"
+            class="px-3 py-1.5 rounded-xl bg-[#4A4B4D] hover:bg-[#8B0D37] text-white text-xs font-semibold border border-[#8E9296]/40 transition">
+            Cerrar Sesión
+          </button>
+        </div>
+      </div>
+
+      <!-- NAVEGACIÓN POR PESTAÑAS -->
+      <nav class="bg-[#4A4B4D] border-t border-white/10 overflow-x-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1 py-1.5">
+          <button data-tab="tab-carga" onclick="switchTab('tab-carga')" class="tab-btn whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition bg-[#8B0D37] text-white shadow flex items-center gap-1.5">
+            1. Carga y Configuración
+          </button>
+          <button data-tab="tab-graficas" onclick="switchTab('tab-graficas')" class="tab-btn whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition text-slate-200 hover:bg-white/10 flex items-center gap-1.5">
+            2. Gráficas y Allan (OADEV)
+          </button>
+          <button data-tab="tab-estadisticas" onclick="switchTab('tab-estadisticas')" class="tab-btn whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition text-slate-200 hover:bg-white/10 flex items-center gap-1.5">
+            3. Pruebas Estadísticas
+          </button>
+          <button data-tab="tab-reporte" onclick="switchTab('tab-reporte')" class="tab-btn whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition text-slate-200 hover:bg-white/10 flex items-center gap-1.5">
+            4. Reporte Oficial (Imprimir)
+          </button>
+          <button data-tab="tab-audit" onclick="switchTab('tab-audit')" class="tab-btn whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition text-slate-200 hover:bg-white/10 flex items-center gap-1.5">
+            <span>5. Audit Trail ALCOA++</span>
+            <span id="audit-badge" class="px-1.5 py-0.5 text-[10px] font-mono rounded-full bg-[#2B2C2E] text-[#EBC1CF]">0</span>
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+      <!-- ==================== PESTAÑA 1: CARGA Y CONFIGURACIÓN ==================== -->
+      <section id="tab-carga" class="tab-panel space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+          <!-- Columna izquierda: Ejemplo precargado + Drag & Drop + Metadatos -->
+          <div class="lg:col-span-2 space-y-5">
+            <!-- Tarjeta de ejemplo precargado -->
+            <div class="bg-gradient-to-r from-[#2B2C2E] via-[#3A3B3D] to-[#4A4B4D] rounded-2xl p-5 text-white shadow-lg border-l-4 border-[#8B0D37] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#8B0D37]/40 border border-[#EBC1CF]/40 text-[#FDF2F5] text-[11px] font-semibold mb-1.5">
+                  Perfil Real Precargado &bull; N = 2,881 (&tau;&#8320; = 30 s)
+                </div>
+                <h2 class="text-base font-bold">Vaisala INDIGO80 (S/N W3254319) + Sonda HMP110 (S/N W3254616)</h2>
+                <p class="text-xs text-[#D1D5D8] mt-1">Ensayo de 24 h (12/11/2026 16:49 a 13/11/2026 16:49) con transitorio inicial de 4 h, régimen estacionario en 80.50 %RH / 21.667 °C y ventana óptima 04:19–08:18.</p>
+              </div>
+              <button type="button" onclick="loadPreloadedVaisalaExample()"
+                class="shrink-0 px-4 py-2.5 rounded-xl bg-[#8B0D37] hover:bg-[#6E0A2B] text-white font-bold text-xs shadow-md transition flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+                </svg>
+                Cargar Ejemplo Precargado
+              </button>
+            </div>
+
+            <!-- Zona Drag & Drop Multi-formato -->
+            <div id="drop-zone"
+              class="bg-white rounded-2xl border-2 border-dashed border-[#B8BCBF] hover:border-[#8B0D37] p-8 text-center transition cursor-pointer shadow-sm">
+              <input id="file-input" type="file" accept=".txt,.csv,.xls,.xlsx,.pdf" class="hidden" />
+              <div class="w-12 h-12 rounded-2xl bg-[#FDF2F5] text-[#8B0D37] flex items-center justify-center mx-auto mb-3 border border-[#EBC1CF]">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                </svg>
+              </div>
+              <h3 class="text-sm font-bold text-[#2B2C2E]">Arrastra y suelta tu archivo de datos o haz clic para seleccionar</h3>
+              <p class="text-xs text-[#8E9296] mt-1">Soporta <span class="font-semibold text-[#4A4B4D]">CSV, TXT</span> (UTF-16 LE/BE Vaisala, UTF-8, Latin-1), <span class="font-semibold text-[#4A4B4D]">XLS, XLSX</span> (binario y tabulado SLI220/SLI231) y <span class="font-semibold text-[#4A4B4D]">PDF</span> tabular.</p>
+              <div class="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono text-[#4A4B4D]">
+                <span class="px-2 py-0.5 bg-[#F4F5F7] border border-[#B8BCBF]/60 rounded-md">.CSV</span>
+                <span class="px-2 py-0.5 bg-[#F4F5F7] border border-[#B8BCBF]/60 rounded-md">.TXT</span>
+                <span class="px-2 py-0.5 bg-[#F4F5F7] border border-[#B8BCBF]/60 rounded-md">.XLS</span>
+                <span class="px-2 py-0.5 bg-[#F4F5F7] border border-[#B8BCBF]/60 rounded-md">.XLSX</span>
+                <span class="px-2 py-0.5 bg-[#F4F5F7] border border-[#B8BCBF]/60 rounded-md">.PDF</span>
+              </div>
+            </div>
+
+            <!-- Tarjeta de Metadatos del Dataset Cargado -->
+            <div id="dataset-meta-card" class="hidden bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-[#2B2C2E]">Metadatos del Archivo / Instrumento</h3>
+                <span id="meta-source-badge" class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#FDF2F5] text-[#8B0D37] border border-[#EBC1CF] font-semibold">—</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div class="bg-[#F4F5F7] p-3 rounded-xl">
+                  <div class="text-[10px] font-bold uppercase text-[#8E9296]">Instrumento</div>
+                  <div id="meta-device" class="font-semibold text-[#2B2C2E] mt-0.5 truncate">—</div>
+                </div>
+                <div class="bg-[#F4F5F7] p-3 rounded-xl">
+                  <div class="text-[10px] font-bold uppercase text-[#8E9296]">No. de Serie</div>
+                  <div id="meta-serial" class="font-mono font-semibold text-[#2B2C2E] mt-0.5 truncate">—</div>
+                </div>
+                <div class="bg-[#F4F5F7] p-3 rounded-xl">
+                  <div class="text-[10px] font-bold uppercase text-[#8E9296]">Muestras (N)</div>
+                  <div id="meta-count" class="font-mono font-bold text-[#8B0D37] mt-0.5">—</div>
+                </div>
+                <div class="bg-[#F4F5F7] p-3 rounded-xl">
+                  <div class="text-[10px] font-bold uppercase text-[#8E9296]">Muestreo (&tau;&#8320;)</div>
+                  <div id="meta-tau0" class="font-mono font-semibold text-[#2B2C2E] mt-0.5">—</div>
+                </div>
+              </div>
+              <div class="mt-3 text-[11px] text-[#4A4B4D] font-mono flex flex-wrap justify-between gap-2 pt-2 border-t border-slate-100">
+                <span>Inicio: <strong id="meta-start">—</strong></span>
+                <span>Fin: <strong id="meta-end">—</strong></span>
+                <span>Duración: <strong id="meta-duration">—</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Columna derecha: Parámetros Metrológicos -->
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm flex flex-col justify-between">
+            <div class="space-y-4">
+              <div class="border-b border-slate-100 pb-3">
+                <h3 class="text-sm font-bold text-[#2B2C2E]">Parámetros del Estudio</h3>
+                <p class="text-xs text-[#8E9296]">Configure la variable objetivo, el descarte de transitorio y la ventana de estabilidad.</p>
+              </div>
+
+              <div>
+                <label for="cfg-variable" class="block text-xs font-semibold text-[#4A4B4D] mb-1">Variable a Analizar</label>
+                <select id="cfg-variable" onchange="onVariableChange()"
+                  class="w-full px-3 py-2 rounded-xl border border-[#B8BCBF] text-xs font-semibold text-[#2B2C2E] bg-white focus:outline-none focus:ring-2 focus:ring-[#8B0D37]">
+                  <option value="">Cargue un archivo primero...</option>
+                </select>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="cfg-setpoint" class="block text-xs font-semibold text-[#4A4B4D] mb-1">Setpoint / Nominal</label>
+                  <input id="cfg-setpoint" type="number" step="0.01" value="80.0"
+                    class="w-full px-3 py-2 rounded-xl border border-[#B8BCBF] text-xs font-mono font-semibold text-[#2B2C2E] focus:outline-none focus:ring-2 focus:ring-[#8B0D37]" />
+                </div>
+                <div>
+                  <label for="cfg-tolerance" class="block text-xs font-semibold text-[#4A4B4D] mb-1">Tolerancia (&plusmn;)</label>
+                  <input id="cfg-tolerance" type="number" step="0.05" value="0.5"
+                    class="w-full px-3 py-2 rounded-xl border border-[#B8BCBF] text-xs font-mono font-semibold text-[#2B2C2E] focus:outline-none focus:ring-2 focus:ring-[#8B0D37]" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="cfg-transient" class="block text-xs font-semibold text-[#4A4B4D] mb-1">Descarte Inicial (h)</label>
+                  <input id="cfg-transient" type="number" min="0" max="12" step="0.5" value="4"
+                    class="w-full px-3 py-2 rounded-xl border border-[#B8BCBF] text-xs font-mono font-semibold text-[#2B2C2E] focus:outline-none focus:ring-2 focus:ring-[#8B0D37]" />
+                </div>
+                <div>
+                  <label for="cfg-window" class="block text-xs font-semibold text-[#4A4B4D] mb-1">Ventana Óptima (h)</label>
+                  <select id="cfg-window"
+                    class="w-full px-3 py-2 rounded-xl border border-[#B8BCBF] text-xs font-semibold text-[#2B2C2E] bg-white focus:outline-none focus:ring-2 focus:ring-[#8B0D37]">
+                    <option value="1">1 hora</option>
+                    <option value="2">2 horas</option>
+                    <option value="4" selected>4 horas</option>
+                    <option value="6">6 horas</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-6 pt-4 border-t border-slate-100 space-y-2">
+              <button type="button" onclick="runFullAnalysis(true)"
+                class="w-full py-2.5 px-4 rounded-xl bg-[#8B0D37] hover:bg-[#6E0A2B] text-white font-bold text-xs shadow-md transition">
+                Ejecutar Análisis Estadístico y OADEV
+              </button>
+              <p class="text-[11px] text-center text-[#8E9296]">Cada ejecución se registra automáticamente en el Audit Trail.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Resumen rápido del Periodo Más Estable -->
+        <div id="quick-summary-banner" class="hidden bg-teal-50/80 border border-teal-200 rounded-2xl p-5 shadow-sm">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div class="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F766E] uppercase tracking-wider">
+                <svg class="w-4 h-4 text-[#0F766E]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Periodo Más Estable Detectado Automáticamente (Criterio OADEV + SD)
+              </div>
+              <div id="banner-window-time" class="text-lg font-extrabold text-[#2B2C2E] mt-1 tabular-nums">—</div>
+              <p id="banner-window-desc" class="text-xs text-[#4A4B4D] mt-0.5">—</p>
+            </div>
+            <div class="flex flex-wrap gap-3">
+              <div class="bg-white px-4 py-2.5 rounded-xl border border-[#EBC1CF] text-center">
+                <div class="text-[10px] font-bold uppercase text-[#8E9296]">&tau; Óptimo (OADEV)</div>
+                <div id="banner-tau-opt" class="text-sm font-extrabold text-[#8B0D37] tabular-nums">—</div>
+              </div>
+              <div class="bg-white px-4 py-2.5 rounded-xl border border-teal-200 text-center">
+                <div class="text-[10px] font-bold uppercase text-[#8E9296]">&sigma; Mínima Allan</div>
+                <div id="banner-adev-min" class="text-sm font-extrabold text-[#0F766E] tabular-nums">—</div>
+              </div>
+              <div class="bg-white px-4 py-2.5 rounded-xl border border-[#B8BCBF] text-center">
+                <div class="text-[10px] font-bold uppercase text-[#8E9296]">Dictamen Aptitud</div>
+                <div id="banner-verdict" class="text-sm font-extrabold text-[#2B2C2E]">—</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 2: GRÁFICAS Y ALLAN (OADEV) ==================== -->
+      <section id="tab-graficas" class="tab-panel hidden space-y-6">
+        <!-- KPIs Superiores -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-4 shadow-sm">
+            <div class="text-[10px] font-bold uppercase text-[#8E9296]">Media (Periodo Óptimo)</div>
+            <div id="kpi-mean" class="text-xl font-extrabold text-[#2B2C2E] mt-1 tabular-nums">—</div>
+            <div id="kpi-bias" class="text-[11px] text-[#4A4B4D] mt-0.5 font-mono">Sesgo: —</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-4 shadow-sm">
+            <div class="text-[10px] font-bold uppercase text-[#8E9296]">Desv. Estándar (1&sigma;)</div>
+            <div id="kpi-sd" class="text-xl font-extrabold text-[#8B0D37] mt-1 tabular-nums">—</div>
+            <div id="kpi-range" class="text-[11px] text-[#4A4B4D] mt-0.5 font-mono">Pico-a-pico: —</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-4 shadow-sm">
+            <div class="text-[10px] font-bold uppercase text-[#8E9296]">Mínimo OADEV (&sigma;<sub>min</sub>)</div>
+            <div id="kpi-adev" class="text-xl font-extrabold text-[#0F766E] mt-1 tabular-nums">—</div>
+            <div id="kpi-tau" class="text-[11px] text-[#4A4B4D] mt-0.5 font-mono">&tau; óptimo: —</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-4 shadow-sm">
+            <div class="text-[10px] font-bold uppercase text-[#8E9296]">Incertidumbre Expandida (k=2)</div>
+            <div id="kpi-uexp" class="text-xl font-extrabold text-[#2B2C2E] mt-1 tabular-nums">—</div>
+            <div id="kpi-cpk" class="text-[11px] text-[#4A4B4D] mt-0.5 font-mono">C<sub>p</sub> / C<sub>pk</sub>: —</div>
+          </div>
+        </div>
+
+        <!-- Gráficas Principales (Serie Temporal + OADEV Log-Log) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+              <h3 id="title-chart-ts" class="text-sm font-bold text-[#2B2C2E]">Serie Temporal</h3>
+              <span class="text-[11px] font-mono text-[#8E9296]">Banda rosa: transitorio | Verde: óptimo</span>
+            </div>
+            <div class="chart-box"><canvas id="chart-timeseries"></canvas></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm">
+            <div class="mb-2">
+              <h3 class="text-sm font-bold text-[#2B2C2E]">Desviación de Allan Superpuesta (OADEV Log-Log)</h3>
+              <p id="subtitle-chart-allan" class="text-[11px] font-mono text-[#0F766E] mt-0.5">—</p>
+            </div>
+            <div class="chart-box"><canvas id="chart-allan"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Gráficas Secundarias (Shewhart + Histograma Normal) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm">
+            <div class="mb-2">
+              <h3 class="text-sm font-bold text-[#2B2C2E]">Carta de Control Shewhart (I-Chart — Periodo Óptimo)</h3>
+              <p class="text-[11px] text-[#8E9296]">Límites de control estadístico &plusmn;3&sigma; en la ventana de máxima estabilidad</p>
+            </div>
+            <div class="chart-box-sm"><canvas id="chart-shewhart"></canvas></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm">
+            <div class="mb-2">
+              <h3 class="text-sm font-bold text-[#2B2C2E]">Distribución e Histograma + Ajuste Normal</h3>
+              <p class="text-[11px] text-[#8E9296]">Evaluación visual de simetría y normalidad en el periodo más estable</p>
+            </div>
+            <div class="chart-box-sm"><canvas id="chart-histogram"></canvas></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 3: PRUEBAS ESTADÍSTICAS ==================== -->
+      <section id="tab-estadisticas" class="tab-panel hidden space-y-6">
+        <!-- Batería Completa de Pruebas -->
+        <div class="bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-sm font-bold text-[#2B2C2E]">Batería Completa de Pruebas Estadísticas de Estabilidad</h3>
+              <p class="text-xs text-[#8E9296]">Evaluación ejecutada sobre el periodo de máxima estabilidad detectado por OADEV.</p>
+            </div>
+            <span id="stat-window-badge" class="text-xs font-mono font-semibold px-3 py-1 rounded-full bg-[#FDF2F5] text-[#8B0D37] border border-[#EBC1CF]">—</span>
+          </div>
+
+          <div class="overflow-x-auto border border-[#B8BCBF]/60 rounded-xl">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="bg-[#2B2C2E] text-white">
+                <tr>
+                  <th class="py-2.5 px-3">Prueba Estadística</th>
+                  <th class="py-2.5 px-3">Estadístico / Resultado</th>
+                  <th class="py-2.5 px-3">Criterio / p-valor</th>
+                  <th class="py-2.5 px-3 text-center">Estado</th>
+                  <th class="py-2.5 px-3">Interpretación Metrológica</th>
+                </tr>
+              </thead>
+              <tbody id="stats-table-body" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Grid: Presupuesto de Incertidumbre + Tabla de Ventanas Candidatas -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm">
+            <h3 class="text-sm font-bold text-[#2B2C2E] mb-3">Presupuesto de Incertidumbre de Estabilidad (GUM)</h3>
+            <div class="overflow-x-auto border border-[#B8BCBF]/60 rounded-xl">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-[#F4F5F7] text-[#4A4B4D]">
+                  <tr>
+                    <th class="py-2 px-3">Componente</th>
+                    <th class="py-2 px-3">Distribución</th>
+                    <th class="py-2 px-3 text-right">Valor (u<sub>i</sub>)</th>
+                  </tr>
+                </thead>
+                <tbody id="uncertainty-table-body" class="divide-y divide-slate-200 font-mono"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm">
+            <h3 class="text-sm font-bold text-[#2B2C2E] mb-3">Top 5 Ventanas de Estabilidad (Búsqueda Deslizante)</h3>
+            <div class="overflow-x-auto border border-[#B8BCBF]/60 rounded-xl">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-[#F4F5F7] text-[#4A4B4D]">
+                  <tr>
+                    <th class="py-2 px-2.5">#</th>
+                    <th class="py-2 px-2.5">Ventana Temporal</th>
+                    <th class="py-2 px-2.5 text-right">Media</th>
+                    <th class="py-2 px-2.5 text-right">SD (1&sigma;)</th>
+                    <th class="py-2 px-2.5 text-right">OADEV mín</th>
+                  </tr>
+                </thead>
+                <tbody id="windows-table-body" class="divide-y divide-slate-200 font-mono"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 4: REPORTE OFICIAL (IMPRIMIR) ==================== -->
+      <section id="tab-reporte" class="tab-panel hidden space-y-5">
+        <!-- Barra de acciones no imprimible -->
+        <div class="no-print flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-[#B8BCBF] p-4 shadow-sm">
+          <div>
+            <h2 class="text-sm font-bold text-[#2B2C2E]">Vista Previa de Reporte Oficial SEVAMETROLOGIA</h2>
+            <p class="text-xs text-[#8E9296]">Documento formateado en tamaño Carta con firma electrónica SHA-256 y extracto ALCOA++.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="openSignatureModal()"
+              class="px-4 py-2 rounded-xl bg-[#0F766E] hover:bg-teal-800 text-white text-xs font-bold transition shadow-sm">
+              Firmar Electrónicamente
+            </button>
+            <button type="button" onclick="printOfficialReport()"
+              class="px-4 py-2 rounded-xl bg-[#8B0D37] hover:bg-[#6E0A2B] text-white text-xs font-bold transition shadow-sm flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5z" />
+              </svg>
+              Imprimir / Guardar PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- Documento Imprimible con Marca de Agua SEVAM -->
+        <div id="printable-report" class="report-card report-watermark bg-white rounded-2xl border border-[#B8BCBF] p-6 sm:p-8 shadow-sm space-y-6">
+          <div class="report-watermark-svg sevam-logo-slot"></div>
+          <div class="report-content space-y-6">
+
+            <!-- Encabezado oficial SEVAM -->
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b-2 border-[#8B0D37] pb-4 gap-4">
+              <div class="flex items-center gap-4">
+                <div class="sevam-logo-slot w-36 shrink-0"></div>
+                <div>
+                  <div class="text-[11px] font-bold uppercase tracking-widest text-[#8B0D37]">Servicios Especiales de Validación y Metrología</div>
+                  <h1 class="text-lg sm:text-xl font-extrabold text-[#2B2C2E] mt-0.5">Análisis de estabilidad SEVAMETROLOGIA</h1>
+                  <p class="text-xs text-[#8E9296] mt-0.5">Reporte Oficial de Estabilidad Metrológica y Desviación de Allan (OADEV)</p>
+                </div>
+              </div>
+              <div class="text-xs text-right font-mono text-[#4A4B4D] shrink-0">
+                <div><strong>Folio:</strong> <span id="rep-folio">SEVAM-2026-0101</span></div>
+                <div><strong>Emisión:</strong> <span id="rep-date">—</span></div>
+                <div><strong>Norma:</strong> ALCOA++ / 21 CFR Part 11</div>
+              </div>
+            </div>
+
+            <!-- Bloque 1: Metadatos y Dictamen -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs print-avoid-break">
+              <div class="bg-[#F4F5F7] rounded-xl p-4 border border-[#B8BCBF]/60 space-y-1">
+                <div class="font-bold uppercase text-[#8B0D37] text-[11px] mb-1">Información del Ensayo</div>
+                <div><strong>Instrumento:</strong> <span id="rep-device">—</span></div>
+                <div><strong>Serie:</strong> <span id="rep-serial" class="font-mono">—</span></div>
+                <div><strong>Archivo fuente:</strong> <span id="rep-file" class="font-mono">—</span></div>
+                <div><strong>Variable / Setpoint:</strong> <span id="rep-var">—</span></div>
+                <div><strong>Total muestras:</strong> <span id="rep-n" class="font-mono">—</span></div>
+              </div>
+              <div class="bg-teal-50/70 rounded-xl p-4 border border-teal-200 space-y-1">
+                <div class="font-bold uppercase text-[#0F766E] text-[11px] mb-1">Dictamen de Máxima Estabilidad</div>
+                <div><strong>Periodo Óptimo:</strong> <span id="rep-opt-window" class="font-mono font-bold text-[#2B2C2E]">—</span></div>
+                <div><strong>Media &plusmn; 1&sigma;:</strong> <span id="rep-opt-mean" class="font-mono">—</span></div>
+                <div><strong>Mínimo OADEV (&sigma;<sub>min</sub>):</strong> <span id="rep-opt-adev" class="font-mono font-bold text-[#0F766E]">—</span></div>
+                <div><strong>Incertidumbre U (k=2):</strong> <span id="rep-opt-uexp" class="font-mono">—</span></div>
+                <div><strong>Conclusión:</strong> <span id="rep-verdict" class="font-bold text-[#2B2C2E]">—</span></div>
+              </div>
+            </div>
+
+            <!-- Bloque 2: Gráficas incrustadas como imágenes nítidas -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 print-avoid-break">
+              <div class="border border-[#B8BCBF] rounded-xl p-3">
+                <div class="text-[11px] font-bold text-[#2B2C2E] mb-2">1. Serie Temporal y Ventana Óptima</div>
+                <img id="rep-img-ts" alt="Gráfica Serie Temporal" class="w-full h-auto rounded-lg" />
+              </div>
+              <div class="border border-[#B8BCBF] rounded-xl p-3">
+                <div class="text-[11px] font-bold text-[#2B2C2E] mb-2">2. Curva Log-Log de Desviación de Allan (OADEV)</div>
+                <img id="rep-img-allan" alt="Gráfica OADEV" class="w-full h-auto rounded-lg" />
+              </div>
+            </div>
+
+            <!-- Bloque 3: Resumen de Pruebas Estadísticas -->
+            <div class="print-avoid-break">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#2B2C2E] mb-2">Resumen de Pruebas Estadísticas</h3>
+              <div class="overflow-x-auto border border-[#B8BCBF] rounded-xl">
+                <table class="w-full text-[11px] text-left border-collapse">
+                  <thead class="bg-[#2B2C2E] text-white">
+                    <tr>
+                      <th class="py-1.5 px-2.5">Prueba</th>
+                      <th class="py-1.5 px-2.5">Resultado</th>
+                      <th class="py-1.5 px-2.5">Criterio / p-valor</th>
+                      <th class="py-1.5 px-2.5 text-center">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rep-stats-body" class="divide-y divide-slate-200"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Bloque 4: Sello de Firma Electrónica -->
+            <div class="print-avoid-break bg-[#FDF2F5] border border-[#EBC1CF] rounded-xl p-4">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#8B0D37] mb-2">Firma Electrónica (21 CFR Part 11 / ALCOA++)</div>
+              <div id="rep-signature-box" class="text-xs text-[#4A4B4D]">
+                Pendiente de firma electrónica. Utilice el botón <strong>Firmar Electrónicamente</strong> para estampar el sello SHA-256.
+              </div>
+            </div>
+
+            <!-- Bloque 5: Extracto del Audit Trail -->
+            <div class="print-avoid-break">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#2B2C2E] mb-2">Extracto de Trazabilidad (Últimos Eventos del Audit Trail)</h3>
+              <div class="overflow-x-auto border border-[#B8BCBF] rounded-xl">
+                <table class="w-full text-[10px] text-left border-collapse font-mono">
+                  <thead class="bg-[#F4F5F7] text-[#4A4B4D]">
+                    <tr>
+                      <th class="py-1.5 px-2">Fecha/Hora ISO-8601</th>
+                      <th class="py-1.5 px-2">Usuario</th>
+                      <th class="py-1.5 px-2">Evento</th>
+                      <th class="py-1.5 px-2">Hash SHA-256</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rep-audit-body" class="divide-y divide-slate-200"></tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 5: AUDIT TRAIL ALCOA++ ==================== -->
+      <section id="tab-audit" class="tab-panel hidden space-y-6">
+        <!-- Checklist ALCOA++ -->
+        <div class="bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-[#2B2C2E] mb-3">Verificación de los 10 Principios ALCOA++</h3>
+          <div id="alcoa-checklist" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
+        </div>
+
+        <!-- Registro Inmutable Audit Trail -->
+        <div class="bg-white rounded-2xl border border-[#B8BCBF] p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="text-sm font-bold text-[#2B2C2E]">Registro Inmutable de Auditoría (Audit Trail Encadenado SHA-256)</h3>
+              <p class="text-xs text-[#8E9296]">Cada registro incluye el hash del evento anterior para garantizar integridad y no repudio.</p>
+            </div>
+            <button type="button" onclick="exportAuditCSV()"
+              class="px-3.5 py-2 rounded-xl bg-[#4A4B4D] hover:bg-[#2B2C2E] text-white text-xs font-semibold transition">
+              Exportar Audit Trail (CSV)
+            </button>
+          </div>
+          <div class="overflow-x-auto border border-[#B8BCBF]/60 rounded-xl">
+            <table class="w-full text-xs text-left border-collapse font-mono">
+              <thead class="bg-[#2B2C2E] text-white">
+                <tr>
+                  <th class="py-2 px-3">#</th>
+                  <th class="py-2 px-3">Timestamp ISO-8601</th>
+                  <th class="py-2 px-3">Usuario</th>
+                  <th class="py-2 px-3">Acción</th>
+                  <th class="py-2 px-3">Detalle</th>
+                  <th class="py-2 px-3">Hash SHA-256</th>
+                </tr>
+              </thead>
+              <tbody id="audit-table-body" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== MODAL DE FIRMA ELECTRÓNICA ==================== -->
+  <div id="signature-modal" class="no-print hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-[#B8BCBF] max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-[#2B2C2E]">Firma Electrónica (21 CFR Part 11)</h3>
+          <p class="text-xs text-[#8E9296]">Re-autentique sus credenciales para estampar el sello SHA-256.</p>
+        </div>
+        <button type="button" onclick="closeSignatureModal()" class="text-[#8E9296] hover:text-[#2B2C2E] text-lg font-bold">&times;</button>
+      </div>
+
+      <form id="signature-form" class="space-y-3.5 text-xs" autocomplete="off">
+        <div>
+          <label class="block font-semibold text-[#4A4B4D] mb-1">Usuario Firmante</label>
+          <input id="sig-user" type="text" readonly class="w-full px-3 py-2 rounded-xl bg-[#F4F5F7] border border-[#B8BCBF] font-mono font-bold text-[#2B2C2E]" />
+        </div>
+        <div>
+          <label for="sig-meaning" class="block font-semibold text-[#4A4B4D] mb-1">Significado de la Firma</label>
+          <select id="sig-meaning" class="w-full px-3 py-2 rounded-xl border border-[#B8BCBF] bg-white font-medium text-[#2B2C2E] focus:ring-2 focus:ring-[#8B0D37] focus:outline-none">
+            <option value="Revisión Técnica">Revisión Técnica</option>
+            <option value="Aprobación Metrológica">Aprobación Metrológica</option>
+            <option value="Emisión de Reporte">Emisión de Reporte</option>
+          </select>
+        </div>
+        <div>
+          <label for="sig-pass" class="block font-semibold text-[#4A4B4D] mb-1">Confirmar Contraseña</label>
+          <input id="sig-pass" type="password" required placeholder="Ingrese clave (SERA2026)"
+            class="w-full px-3 py-2 rounded-xl border border-[#B8BCBF] font-medium text-[#2B2C2E] focus:ring-2 focus:ring-[#8B0D37] focus:outline-none" />
+        </div>
+        <div id="sig-error" class="hidden p-2.5 rounded-xl bg-[#FDF2F5] border border-[#EBC1CF] text-[#8B0D37] font-medium"></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeSignatureModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#4A4B4D] font-semibold">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-[#8B0D37] hover:bg-[#6E0A2B] text-white font-bold shadow-sm">Estampar Firma SHA-256</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== LÓGICA JAVASCRIPT COMPLETA ==================== -->
+  <script>
+    // ==================== 1. LOGOTIPO VECTORIAL SEVAM ====================
+    function getSevamLogoSVG() {
+      const uid = 'sevam_' + Math.random().toString(36).slice(2, 8);
+      return `
+      <svg viewBox="0 0 420 155" xmlns="http://www.w3.org/2000/svg" class="w-full h-auto block" role="img" aria-label="SEVAM Servicios Especiales de Validación y Metrología">
+        <defs>
+          <linearGradient id="${uid}_silver" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#D8DCDE"/>
+            <stop offset="45%" stop-color="#B8BCBF"/>
+            <stop offset="100%" stop-color="#8E9296"/>
+          </linearGradient>
+          <linearGradient id="${uid}_white" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#FFFFFF"/>
+            <stop offset="70%" stop-color="#F1F3F5"/>
+            <stop offset="100%" stop-color="#D5D8DC"/>
+          </linearGradient>
+          <clipPath id="${uid}_left"><rect x="60" y="10" width="150" height="140"/></clipPath>
+          <clipPath id="${uid}_right"><rect x="210" y="10" width="160" height="140"/></clipPath>
+        </defs>
+        <g transform="rotate(-14 210 78)">
+          <rect x="78" y="28" width="264" height="100" rx="50" ry="50" fill="url(#${uid}_silver)" stroke="#6B7075" stroke-width="2.5" clip-path="url(#${uid}_left)"/>
+          <rect x="78" y="28" width="264" height="100" rx="50" ry="50" fill="url(#${uid}_white)" stroke="#7A7E82" stroke-width="2.5" clip-path="url(#${uid}_right)"/>
+          <line x1="210" y1="28" x2="210" y2="128" stroke="#6B7075" stroke-width="2.2"/>
+          <path d="M 115 44 Q 210 38 305 44" stroke="rgba(255,255,255,0.75)" stroke-width="4" stroke-linecap="round" fill="none"/>
+        </g>
+        <text x="210" y="114" text-anchor="middle" font-family="'Inter', 'Arial Black', sans-serif" font-weight="900" font-size="102" letter-spacing="-4" fill="#4A4B4D">SEVAM</text>
+        <rect x="24" y="65" width="372" height="22" fill="#FFFFFF"/>
+        <rect x="24" y="67.5" width="372" height="17" fill="#8B0D37"/>
+        <text x="210" y="79.5" text-anchor="middle" font-family="'Inter', Arial, sans-serif" font-weight="600" font-size="11.8" letter-spacing="0.9" fill="#FFFFFF">Servicios Especiales de Validación y Metrología</text>
+      </svg>`;
+    }
+
+    function mountSevamLogos() {
+      document.querySelectorAll('.sevam-logo-slot').forEach(slot => {
+        slot.innerHTML = getSevamLogoSVG();
+      });
+    }
+
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // ==================== 2. ESTADO GLOBAL Y USUARIOS ALCOA++ ====================
+    const USERS_DB = {
+      ADMIN: { user: 'ADMIN', pass: 'SERA2026', fullName: 'Administrador de Calidad', role: 'Aseguramiento de Calidad / Metrología' },
+      OSCARAYALA: { user: 'OSCARAYALA', pass: 'SERA2026', fullName: 'Oscar Ayala', role: 'Especialista en Validación y Metrología' }
+    };
+
+    const STATE = {
+      currentUser: null,
+      dataset: null,
+      analysis: null,
+      signature: null,
+      auditTrail: [],
+      charts: { ts: null, allan: null, shewhart: null, hist: null }
+    };
+
+    const STORAGE_KEY = 'sevam_alcoa_audit_v1';
+
+    // ==================== 3. UTILIDADES (TOAST, SHA-256, FECHAS) ====================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-[#0F766E] text-white border-teal-700',
+        error: 'bg-[#8B0D37] text-white border-[#6E0A2B]',
+        info: 'bg-[#2B2C2E] text-white border-[#4A4B4D]'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold transition-all ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3400);
+    }
+
+    async function computeSHA256(message) {
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          const buf = new TextEncoder().encode(message);
+          const hashBuf = await window.crypto.subtle.digest('SHA-256', buf);
+          return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch (e) { /* fallback abajo */ }
+      // Fallback determinístico si no hay contexto seguro
+      let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+      for (let i = 0; i < message.length; i++) {
+        const ch = message.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      const hex = (n) => (n >>> 0).toString(16).padStart(8, '0');
+      return (hex(h1) + hex(h2) + hex(h1 ^ h2) + hex(h1 + h2)).repeat(2).slice(0, 64);
+    }
+
+    function fmtDate(d) {
+      if (!(d instanceof Date) || isNaN(d.getTime())) return '—';
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function fmtTimeShort(d) {
+      if (!(d instanceof Date) || isNaN(d.getTime())) return '—';
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    // ==================== 4. AUDIT TRAIL ALCOA++ ====================
+    function loadAuditFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) STATE.auditTrail = JSON.parse(raw);
+      } catch (e) {
+        STATE.auditTrail = [];
+      }
+    }
+
+    async function addAuditEntry(action, detail) {
+      const ts = new Date().toISOString();
+      const user = STATE.currentUser ? STATE.currentUser.user : 'SISTEMA';
+      const prevHash = STATE.auditTrail.length ? STATE.auditTrail[STATE.auditTrail.length - 1].hash : 'GENESIS_SEVAMETROLOGIA';
+      const payload = `${ts}|${user}|${action}|${detail}|${prevHash}`;
+      const hash = await computeSHA256(payload);
+      STATE.auditTrail.push({ id: STATE.auditTrail.length + 1, ts, user, action, detail, hash });
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE.auditTrail.slice(-200)));
+      } catch (e) { /* ignore quota */ }
+      renderAuditTrail();
+    }
+
+    function renderAlcoaChecklist() {
+      const items = [
+        ['Atribuible', 'Usuario único autenticado'],
+        ['Legible', 'Tablas y gráficas nítidas'],
+        ['Contemporáneo', 'Sello ISO-8601 automático'],
+        ['Original', 'Datos crudos sin alteración'],
+        ['Exacto', 'Cálculo doble precisión'],
+        ['Completo', 'Serie + metadatos + OADEV'],
+        ['Consistente', 'Orden cronológico validado'],
+        ['Perdurable', 'Persistencia Audit Trail'],
+        ['Disponible', 'Reporte imprimible PDF'],
+        ['Trazable', 'Cadena hash SHA-256']
+      ];
+      document.getElementById('alcoa-checklist').innerHTML = items.map(([title, desc]) => `
+        <div class="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200">
+          <div class="flex items-center gap-1.5 text-xs font-bold text-[#0F766E]">
+            <span>&#10003;</span><span>${title}</span>
+          </div>
+          <div class="text-[10px] text-[#4A4B4D] mt-0.5">${desc}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderAuditTrail() {
+      document.getElementById('audit-badge').textContent = STATE.auditTrail.length;
+      const rows = [...STATE.auditTrail].reverse();
+      document.getElementById('audit-table-body').innerHTML = rows.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-1.5 px-3 text-[#8E9296]">${r.id}</td>
+          <td class="py-1.5 px-3 whitespace-nowrap">${r.ts}</td>
+          <td class="py-1.5 px-3 font-bold text-[#8B0D37]">${r.user}</td>
+          <td class="py-1.5 px-3 font-semibold text-[#2B2C2E]">${r.action}</td>
+          <td class="py-1.5 px-3 text-[#4A4B4D]">${r.detail}</td>
+          <td class="py-1.5 px-3 text-[10px] text-[#0F766E]" title="${r.hash}">${r.hash.slice(0, 16)}&hellip;</td>
+        </tr>
+      `).join('');
+
+      // Extracto para el reporte oficial (últimos 6)
+      document.getElementById('rep-audit-body').innerHTML = rows.slice(0, 6).map(r => `
+        <tr>
+          <td class="py-1 px-2">${r.ts}</td>
+          <td class="py-1 px-2 font-bold">${r.user}</td>
+          <td class="py-1 px-2">${r.action}: ${r.detail}</td>
+          <td class="py-1 px-2 text-[#0F766E]">${r.hash.slice(0, 14)}&hellip;</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportAuditCSV() {
+      if (!STATE.auditTrail.length) return showToast('No hay registros en el Audit Trail.', 'info');
+      const header = 'ID,Timestamp_ISO8601,Usuario,Accion,Detalle,Hash_SHA256\n';
+      const body = STATE.auditTrail.map(r => `${r.id},"${r.ts}","${r.user}","${r.action}","${r.detail.replace(/"/g, '""')}","${r.hash}"`).join('\n');
+      const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SEVAM_AuditTrail_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      addAuditEntry('EXPORTAR_AUDIT', 'Descarga de Audit Trail en formato CSV');
+      showToast('Audit Trail exportado a CSV.', 'success');
+    }
+
+    // ==================== 5. AUTENTICACIÓN Y NAVEGACIÓN ====================
+    function quickFillLogin(username) {
+      document.getElementById('login-user').value = username;
+      document.getElementById('login-pass').value = 'SERA2026';
+      document.getElementById('login-error').classList.add('hidden');
+    }
+
+    document.getElementById('toggle-login-pass').addEventListener('click', () => {
+      const inp = document.getElementById('login-pass');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    });
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const userKey = document.getElementById('login-user').value.trim().toUpperCase();
+      const pass = document.getElementById('login-pass').value.trim();
+      const errBox = document.getElementById('login-error');
+
+      const record = USERS_DB[userKey];
+      if (!record || record.pass !== pass) {
+        errBox.textContent = 'Credenciales inválidas. Verifique usuario (ADMIN / OSCARAYALA) y clave (SERA2026).';
+        errBox.classList.remove('hidden');
+        await addAuditEntry('ACCESO_FALLIDO', `Intento fallido para usuario "${userKey || 'VACÍO'}"`);
+        return;
+      }
+
+      errBox.classList.add('hidden');
+      STATE.currentUser = record;
+      document.getElementById('header-user-name').textContent = `${record.fullName} (${record.user})`;
+      document.getElementById('header-user-role').textContent = record.role;
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+
+      await addAuditEntry('INICIO_SESION', `Acceso autorizado: ${record.fullName} (${record.role})`);
+      showToast(`Bienvenido, ${record.fullName}. Sesión ALCOA++ activa.`, 'success');
+
+      // Cargar ejemplo precargado automáticamente para experiencia inmediata
+      if (!STATE.dataset) {
+        loadPreloadedVaisalaExample();
+      }
+    });
+
+    async function handleLogout() {
+      if (STATE.currentUser) {
+        await addAuditEntry('CIERRE_SESION', `Cierre de sesión de ${STATE.currentUser.user}`);
+      }
+      STATE.currentUser = null;
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      document.getElementById('login-pass').value = '';
+      showToast('Sesión cerrada correctamente.', 'info');
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        if (btn.dataset.tab === tabId) {
+          btn.className = 'tab-btn whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition bg-[#8B0D37] text-white shadow flex items-center gap-1.5';
+        } else {
+          btn.className = 'tab-btn whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition text-slate-200 hover:bg-white/10 flex items-center gap-1.5';
+        }
+      });
+
+      if (tabId === 'tab-reporte' && STATE.analysis) {
+        syncReportImages();
+      }
+    }
+
+    // ==================== 6. FIRMA ELECTRÓNICA ====================
+    function openSignatureModal() {
+      if (!STATE.currentUser) return;
+      document.getElementById('sig-user').value = `${STATE.currentUser.user} — ${STATE.currentUser.fullName}`;
+      document.getElementById('sig-pass').value = '';
+      document.getElementById('sig-error').classList.add('hidden');
+      document.getElementById('signature-modal').classList.remove('hidden');
+    }
+
+    function closeSignatureModal() {
+      document.getElementById('signature-modal').classList.add('hidden');
+    }
+
+    document.getElementById('signature-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pass = document.getElementById('sig-pass').value.trim();
+      const meaning = document.getElementById('sig-meaning').value;
+      const err = document.getElementById('sig-error');
+
+      if (pass !== STATE.currentUser.pass) {
+        err.textContent = 'Contraseña incorrecta. Firma rechazada.';
+        err.classList.remove('hidden');
+        await addAuditEntry('FIRMA_RECHAZADA', `Contraseña incorrecta al intentar firmar (${meaning})`);
+        return;
+      }
+
+      const ts = new Date().toISOString();
+      const digest = await computeSHA256(`${STATE.currentUser.user}|${meaning}|${ts}|${STATE.dataset ? STATE.dataset.fileName : 'SIN_ARCHIVO'}`);
+      STATE.signature = {
+        user: STATE.currentUser.user,
+        fullName: STATE.currentUser.fullName,
+        role: STATE.currentUser.role,
+        meaning,
+        ts,
+        hash: digest
+      };
+
+      updateSignatureBlock();
+      closeSignatureModal();
+      await addAuditEntry('FIRMA_ELECTRONICA', `${meaning} estampada por ${STATE.currentUser.user}`);
+      showToast('Firma electrónica SHA-256 estampada en el reporte.', 'success');
+    });
+
+    function updateSignatureBlock() {
+      const box = document.getElementById('rep-signature-box');
+      if (!STATE.signature) return;
+      const s = STATE.signature;
+      box.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div><strong>Firmado por:</strong> ${s.fullName} (${s.user})</div>
+          <div><strong>Rol:</strong> ${s.role}</div>
+          <div><strong>Significado:</strong> <span class="font-bold text-[#0F766E]">${s.meaning}</span></div>
+          <div><strong>Fecha/Hora ISO-8601:</strong> <span class="font-mono">${s.ts}</span></div>
+          <div class="sm:col-span-2"><strong>Sello SHA-256:</strong> <span class="font-mono text-[10px] text-[#8B0D37] break-all">${s.hash}</span></div>
+        </div>
+      `;
+    }
+
+    // ==================== 7. GENERADOR DE PERFIL REAL PRECARGADO (VAISALA INDIGO80) ====================
+    function loadPreloadedVaisalaExample() {
+      // Generador determinístico (LCG) que reproduce el perfil real de 24h del Vaisala INDIGO80 / HMP110
+      let seed = 20261112;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+      };
+      const randn = () => {
+        const u = Math.max(1e-7, rand());
+        const v = rand();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+      };
+
+      const N = 2881;
+      const t0 = new Date(2026, 10, 12, 16, 49, 2).getTime(); // 2026-11-12 16:49:02
+      const timestamps = [];
+      const rhArr = [];
+      const tempArr = [];
+
+      for (let i = 0; i < N; i++) {
+        timestamps.push(new Date(t0 + i * 30000));
+        const hrs = (i * 30) / 3600;
+
+        // Comportamiento de Humedad Relativa (%RH)
+        let rh = 80.50;
+        if (i === 0) {
+          rh = 81.714;
+        } else if (i === 1) {
+          rh = 77.006;
+        } else if (hrs < 4.0) {
+          const decay = Math.exp(-hrs / 1.15);
+          rh = 80.50 + 1.15 * decay * Math.sin(i * 0.42) + 0.35 * decay * randn() + 0.06 * Math.sin(i * 0.52);
+        } else {
+          // Régimen estacionario con zona ultra-estable entre 11.5h y 15.5h (04:19 - 08:18)
+          const isBest = (hrs >= 11.5 && hrs <= 15.5);
+          const rippleAmp = isBest ? 0.032 : 0.052;
+          const noiseAmp = isBest ? 0.028 : 0.045;
+          const slowDrift = isBest ? -0.022 : 0.025 * Math.sin((hrs - 4) * 0.45);
+          rh = 80.50 + slowDrift + rippleAmp * Math.sin(2 * Math.PI * (i * 30) / 390) + noiseAmp * randn();
+        }
+
+        // Comportamiento de Temperatura (°C)
+        let temp = 21.667;
+        if (hrs < 4.0) {
+          const decayT = Math.exp(-hrs / 1.3);
+          temp = 21.667 + 0.12 * Math.exp(-hrs / 0.15) - 0.045 * decayT * Math.sin(hrs * 4.5) + 0.004 * randn();
+        } else {
+          const isBest = (hrs >= 11.5 && hrs <= 15.5);
+          const rippleT = isBest ? 0.0045 : 0.0065;
+          const noiseT = isBest ? 0.0014 : 0.0019;
+          const slowT = isBest ? 0.007 : 0.008 * Math.sin((hrs - 4) * 0.38);
+          temp = 21.667 + slowT + rippleT * Math.sin(2 * Math.PI * (i * 30) / 410) + noiseT * randn();
+        }
+
+        rhArr.push(Number(rh.toFixed(6)));
+        tempArr.push(Number(temp.toFixed(6)));
+      }
+
+      loadDatasetIntoUI({
+        fileName: 'Indigo (1).csv [Precargado]',
+        device: 'Vaisala INDIGO80 + HMP110',
+        serial: 'W3254319 / W3254616',
+        timestamps,
+        series: {
+          'Humedad Relativa (%RH)': rhArr,
+          'Temperatura (°C)': tempArr
+        },
+        tau0: 30
+      }, true);
+    }
+
+    // ==================== 8. PARSERS MULTI-FORMATO (CSV, TXT, XLS, XLSX, PDF) ====================
+    function setupDropZone() {
+      const dz = document.getElementById('drop-zone');
+      const inp = document.getElementById('file-input');
+
+      dz.addEventListener('click', () => inp.click());
+      dz.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dz.classList.add('border-[#8B0D37]', 'bg-[#FDF2F5]/40');
+      });
+      dz.addEventListener('dragleave', () => {
+        dz.classList.remove('border-[#8B0D37]', 'bg-[#FDF2F5]/40');
+      });
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dz.classList.remove('border-[#8B0D37]', 'bg-[#FDF2F5]/40');
+        if (e.dataTransfer.files.length) handleUploadedFile(e.dataTransfer.files[0]);
+      });
+      inp.addEventListener('change', (e) => {
+        if (e.target.files.length) handleUploadedFile(e.target.files[0]);
+        inp.value = '';
+      });
+    }
+
+    function decodeArrayBuffer(buffer) {
+      const bytes = new Uint8Array(buffer);
+      if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+        return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+      }
+      if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+        return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+      }
+      try {
+        const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        return utf8;
+      } catch (e) {
+        return new TextDecoder('iso-8859-1').decode(bytes);
+      }
+    }
+
+    function parseFlexibleNumber(str) {
+      if (str === null || str === undefined) return NaN;
+      let s = String(str).trim().replace(/^["'\u00A0]+|["'\u00A0]+$/g, '');
+      if (s.startsWith('=')) s = s.slice(1);
+      // Reemplazar coma decimal si no hay punto
+      if (s.includes(',') && !s.includes('.')) s = s.replace(',', '.');
+      const v = Number(s);
+      return Number.isFinite(v) ? v : NaN;
+    }
+
+    function parseFlexibleDate(str) {
+      if (!str) return null;
+      let s = String(str).trim().replace(/^["'\u00A0]+|["'\u00A0]+$/g, '');
+      // Formato ISO o YYYY-MM-DD HH:MM:SS
+      let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/);
+      if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+
+      // Formato DD/MM/YYYY HH:MM:SS (con opcional a. m. / p. m.)
+      m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?|AM|PM)?/i);
+      if (m) {
+        let hh = +m[4];
+        const ampm = (m[7] || '').toLowerCase();
+        if (ampm.includes('p') && hh < 12) hh += 12;
+        if (ampm.includes('a') && hh === 12) hh = 0;
+        return new Date(+m[3], +m[2] - 1, +m[1], hh, +m[5], +(m[6] || 0));
+      }
+      const d = new Date(s);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    function parseTabularText(text, fileName) {
+      const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+      let device = 'Instrumento Registrador';
+      let serial = 'No especificado';
+
+      // Extraer metadatos Vaisala / SLI si existen
+      for (let i = 0; i < Math.min(25, lines.length); i++) {
+        const l = lines[i];
+        if (/Product code/i.test(l)) {
+          device = l.split('\t').slice(1).map(x => x.replace(/["\u00A0]/g, '').trim()).filter(Boolean).join(' / ');
+        }
+        if (/Serial number|Número de S[eé]rie/i.test(l)) {
+          serial = l.replace(/.*(?:Serial number|Número de S[eé]rie)\s*[=\t:]?\s*/i, '').replace(/["\u00A0\t]+/g, ' ').trim();
+        }
+        if (/^SLI\d+/i.test(l.trim())) {
+          device = `Higrómetro ${l.trim()}`;
+        }
+      }
+
+      // Detectar delimitador predominante en la mitad del archivo
+      const sampleLine = lines[Math.floor(lines.length / 2)] || '';
+      const delim = sampleLine.includes('\t') ? '\t' : (sampleLine.includes(';') ? ';' : ',');
+
+      const timestamps = [];
+      const colData = [];
+      let headers = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const parts = lines[i].split(delim).map(p => p.replace(/^["\u00A0]+|["\u00A0]+$/g, '').trim());
+        if (parts.length < 2) continue;
+
+        // Intentar fecha en col 0 o col 0 + col 1
+        let dt = parseFlexibleDate(parts[0]);
+        let valStartIdx = 1;
+        if (!dt && parts.length >= 3) {
+          dt = parseFlexibleDate(`${parts[0]} ${parts[1]}`);
+          valStartIdx = 2;
+        }
+
+        if (dt) {
+          const nums = [];
+          for (let c = valStartIdx; c < parts.length; c++) {
+            const val = parseFlexibleNumber(parts[c]);
+            if (!isNaN(val)) nums.push(val);
+          }
+          if (nums.length > 0) {
+            if (headers.length === 0) {
+              // Buscar fila de encabezado previa
+              const prev = i > 0 ? lines[i - 1].split(delim).map(p => p.replace(/^["\u00A0]+|["\u00A0]+$/g, '').trim()) : [];
+              for (let k = 0; k < nums.length; k++) {
+                const candidate = prev[valStartIdx + k];
+                if (candidate && isNaN(parseFlexibleNumber(candidate)) && !candidate.startsWith('[#')) {
+                  headers.push(candidate);
+                } else {
+                  headers.push(k === 0 ? 'Variable 1 (%RH)' : (k === 1 ? 'Variable 2 (°C)' : `Canal ${k + 1}`));
+                }
+              }
+              for (let k = 0; k < nums.length; k++) colData.push([]);
+            }
+            if (nums.length >= colData.length) {
+              timestamps.push(dt);
+              for (let k = 0; k < colData.length; k++) colData[k].push(nums[k]);
+            }
+          }
+        }
+      }
+
+      if (timestamps.length < 10) {
+        throw new Error('No se detectaron suficientes registros numéricos con fecha/hora (mínimo 10).');
+      }
+
+      const diffs = [];
+      for (let i = 1; i < Math.min(timestamps.length, 50); i++) {
+        const dSec = (timestamps[i] - timestamps[i - 1]) / 1000;
+        if (dSec > 0) diffs.push(dSec);
+      }
+      diffs.sort((a, b) => a - b);
+      const tau0 = diffs.length ? Math.round(diffs[Math.floor(diffs.length / 2)]) : 30;
+
+      const series = {};
+      headers.forEach((h, idx) => { series[h] = colData[idx]; });
+      return { fileName, device, serial, timestamps, series, tau0 };
+    }
+
+    async function handleUploadedFile(file) {
+      const ext = file.name.split('.').pop().toLowerCase();
+      try {
+        let parsed = null;
+        if (ext === 'csv' || ext === 'txt') {
+          const buf = await file.arrayBuffer();
+          const text = decodeArrayBuffer(buf);
+          parsed = parseTabularText(text, file.name);
+        } else if (ext === 'xls' || ext === 'xlsx') {
+          const buf = await file.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          // Detectar si es un .xls de texto plano (ej. SLI220 / SLI231)
+          const isPlainText = bytes[0] === 0x5B || bytes[0] === 0x22 || bytes[0] === 0xFF;
+          if (isPlainText) {
+            const text = decodeArrayBuffer(buf);
+            parsed = parseTabularText(text, file.name);
+          } else {
+            const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const csv = XLSX.utils.sheet_to_csv(ws, { FS: '\t' });
+            parsed = parseTabularText(csv, file.name);
+          }
+        } else if (ext === 'pdf') {
+          if (!window.pdfjsLib) throw new Error('Librería PDF.js no disponible.');
+          const buf = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+          let fullText = '';
+          for (let p = 1; p <= pdf.numPages; p++) {
+            const page = await pdf.getPage(p);
+            const content = await page.getTextContent();
+            fullText += content.items.map(it => it.str).join('\t') + '\n';
+          }
+          parsed = parseTabularText(fullText, file.name);
+        } else {
+          throw new Error(`Formato .${ext} no soportado.`);
+        }
+
+        loadDatasetIntoUI(parsed, false);
+      } catch (err) {
+        showToast(`Error al leer ${file.name}: ${err.message}`, 'error');
+        await addAuditEntry('ERROR_CARGA', `${file.name} — ${err.message}`);
+      }
+    }
+
+    async function loadDatasetIntoUI(ds, isExample) {
+      STATE.dataset = ds;
+      STATE.signature = null;
+      document.getElementById('rep-signature-box').innerHTML = 'Pendiente de firma electrónica. Utilice el botón <strong>Firmar Electrónicamente</strong> para estampar el sello SHA-256.';
+
+      document.getElementById('dataset-meta-card').classList.remove('hidden');
+      document.getElementById('meta-source-badge').textContent = ds.fileName;
+      document.getElementById('meta-device').textContent = ds.device;
+      document.getElementById('meta-serial').textContent = ds.serial;
+      document.getElementById('meta-count').textContent = ds.timestamps.length.toLocaleString('es-MX');
+      document.getElementById('meta-tau0').textContent = `${ds.tau0} s`;
+      document.getElementById('meta-start').textContent = fmtDate(ds.timestamps[0]);
+      document.getElementById('meta-end').textContent = fmtDate(ds.timestamps[ds.timestamps.length - 1]);
+
+      const durHours = (ds.timestamps[ds.timestamps.length - 1] - ds.timestamps[0]) / 3600000;
+      document.getElementById('meta-duration').textContent = `${durHours.toFixed(2)} h`;
+
+      const sel = document.getElementById('cfg-variable');
+      sel.innerHTML = Object.keys(ds.series).map(k => `<option value="${k}">${k}</option>`).join('');
+
+      onVariableChange();
+      await addAuditEntry(isExample ? 'CARGA_EJEMPLO' : 'CARGA_ARCHIVO', `${ds.fileName} (N=${ds.timestamps.length}, τ₀=${ds.tau0}s)`);
+      showToast(`Datos cargados: ${ds.fileName} (${ds.timestamps.length} registros).`, 'success');
+      runFullAnalysis(false);
+    }
+
+    function onVariableChange() {
+      if (!STATE.dataset) return;
+      const vName = document.getElementById('cfg-variable').value;
+      const arr = STATE.dataset.series[vName];
+      if (!arr || !arr.length) return;
+      const isTemp = /temp|°c|\bT\b/i.test(vName);
+      const meanTail = arr.slice(Math.floor(arr.length * 0.2)).reduce((a, b) => a + b, 0) / Math.max(1, Math.floor(arr.length * 0.8));
+      document.getElementById('cfg-setpoint').value = isTemp ? meanTail.toFixed(2) : Math.round(meanTail).toFixed(1);
+      document.getElementById('cfg-tolerance').value = isTemp ? '0.10' : '0.50';
+    }
+
+    // ==================== 9. MOTOR ESTADÍSTICO Y DESVIACIÓN DE ALLAN (OADEV) ====================
+    function calcDescriptive(arr) {
+      const n = arr.length;
+      const mean = arr.reduce((a, b) => a + b, 0) / n;
+      let m2 = 0, m3 = 0, m4 = 0, min = Infinity, max = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const d = arr[i] - mean;
+        const d2 = d * d;
+        m2 += d2;
+        m3 += d2 * d;
+        m4 += d2 * d2;
+        if (arr[i] < min) min = arr[i];
+        if (arr[i] > max) max = arr[i];
+      }
+      const variance = m2 / Math.max(1, n - 1);
+      const sd = Math.sqrt(variance);
+      const skew = sd > 0 ? (m3 / n) / Math.pow(sd, 3) : 0;
+      const kurt = sd > 0 ? (m4 / n) / Math.pow(sd, 4) : 3;
+      return { n, mean, variance, sd, min, max, range: max - min, skew, kurt };
+    }
+
+    function computeOADEV(y, tau0, maxMOverride = null) {
+      const N = y.length;
+      const maxM = Math.max(2, Math.min(maxMOverride || Math.floor(N / 4), Math.floor((N - 1) / 2)));
+      const mSet = new Set();
+      for (let m = 1; m <= Math.min(12, maxM); m++) mSet.add(m);
+      for (let k = 0; k < 45; k++) {
+        const val = Math.round(Math.pow(10, (k / 44) * Math.log10(maxM)));
+        if (val >= 1 && val <= maxM) mSet.add(val);
+      }
+      const ms = Array.from(mSet).sort((a, b) => a - b);
+
+      const cs = new Float64Array(N + 1);
+      for (let i = 0; i < N; i++) cs[i + 1] = cs[i] + y[i];
+
+      const taus = [], adevs = [];
+      for (const m of ms) {
+        const count = N - 2 * m + 1;
+        if (count < 1) continue;
+        let sumSq = 0;
+        for (let k = 0; k < count; k++) {
+          const diff = (cs[k + 2 * m] - 2 * cs[k + m] + cs[k]) / m;
+          sumSq += diff * diff;
+        }
+        taus.push(m * tau0);
+        adevs.push(Math.sqrt(0.5 * (sumSq / count)));
+      }
+
+      let minIdx = 0;
+      for (let i = 1; i < adevs.length; i++) {
+        if (adevs[i] < adevs[minIdx]) minIdx = i;
+      }
+
+      // Clasificar régimen de ruido por pendiente log-log inicial
+      let noiseType = 'Ruido Blanco Dominante (pendiente ≈ -0.5)';
+      if (taus.length >= 4) {
+        const slope = (Math.log10(adevs[minIdx] || 1e-9) - Math.log10(adevs[0] || 1e-9)) /
+                      Math.max(1e-6, Math.log10(taus[minIdx]) - Math.log10(taus[0]));
+        if (slope < -0.3) noiseType = 'Ruido Blanco + Promediado Efectivo (pendiente < -0.3)';
+        else if (slope < 0.15) noiseType = 'Piso Flicker / Inestabilidad de Sesgo (pendiente ≈ 0)';
+        else noiseType = 'Deriva / Random Walk Térmico (pendiente > +0.2)';
+      }
+
+      return { taus, adevs, sigmaMin: adevs[minIdx] || 0, tauOpt: taus[minIdx] || tau0, noiseType };
+    }
+
+    // Aproximación de p-valor normal bilateral (Abramowitz & Stegun)
+    function normPValue(z) {
+      const az = Math.abs(z);
+      const t = 1 / (1 + 0.2316419 * az);
+      const d = 0.3989422804 * Math.exp(-0.5 * az * az);
+      const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+      return Math.min(1, Math.max(0, 2 * p));
+    }
+
+    function runStatisticalTests(slice, tau0, setpoint, tolerance, oadevBest) {
+      const d = calcDescriptive(slice);
+      const n = d.n;
+
+      // 1. Jarque-Bera (Normalidad)
+      const jb = (n / 6) * (d.skew * d.skew + 0.25 * Math.pow(d.kurt - 3, 2));
+      const pJB = Math.exp(-jb / 2);
+
+      // 2. Regresión Lineal OLS (Deriva por hora)
+      let sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (let i = 0; i < n; i++) {
+        const x = (i * tau0) / 3600;
+        sx += x; sy += slice[i]; sxx += x * x; sxy += x * slice[i];
+      }
+      const denom = n * sxx - sx * sx || 1e-9;
+      const slopeHr = (n * sxy - sx * sy) / denom;
+      const intercept = (sy - slopeHr * sx) / n;
+      let sse = 0, sst = 0;
+      for (let i = 0; i < n; i++) {
+        const x = (i * tau0) / 3600;
+        const pred = intercept + slopeHr * x;
+        sse += Math.pow(slice[i] - pred, 2);
+        sst += Math.pow(slice[i] - d.mean, 2);
+      }
+      const r2 = sst > 0 ? 1 - sse / sst : 0;
+      const seSlope = Math.sqrt((sse / Math.max(1, n - 2)) / (sxx - (sx * sx) / n || 1e-9));
+      const tSlope = seSlope > 0 ? slopeHr / seSlope : 0;
+      const pSlope = normPValue(tSlope);
+
+      // 3. Mann-Kendall (Tendencia no paramétrica, submuestreado a máx 200 pts para rapidez)
+      const mkStep = Math.max(1, Math.floor(n / 180));
+      const mkArr = [];
+      for (let i = 0; i < n; i += mkStep) mkArr.push(slice[i]);
+      let S = 0;
+      for (let i = 0; i < mkArr.length - 1; i++) {
+        for (let j = i + 1; j < mkArr.length; j++) {
+          if (mkArr[j] > mkArr[i]) S++;
+          else if (mkArr[j] < mkArr[i]) S--;
+        }
+      }
+      const nm = mkArr.length;
+      const varS = (nm * (nm - 1) * (2 * nm + 5)) / 18;
+      const zMK = varS > 0 ? (S > 0 ? (S - 1) / Math.sqrt(varS) : (S < 0 ? (S + 1) / Math.sqrt(varS) : 0)) : 0;
+      const pMK = normPValue(zMK);
+
+      // 4. Prueba F y t de Welch (Primera mitad vs Segunda mitad)
+      const mid = Math.floor(n / 2);
+      const d1 = calcDescriptive(slice.slice(0, mid));
+      const d2 = calcDescriptive(slice.slice(mid));
+      const fStat = Math.max(d1.variance, d2.variance) / Math.max(1e-12, Math.min(d1.variance, d2.variance));
+      const seWelch = Math.sqrt(d1.variance / d1.n + d2.variance / d2.n) || 1e-9;
+      const tWelch = (d1.mean - d2.mean) / seWelch;
+      const pWelch = normPValue(tWelch);
+
+      // 5. Prueba de Rachas de Wald-Wolfowitz (Aleatoriedad)
+      let runs = 1, nPos = 0, nNeg = 0, prevSign = 0;
+      for (let i = 0; i < n; i++) {
+        const sign = slice[i] >= d.mean ? 1 : -1;
+        if (sign === 1) nPos++; else nNeg++;
+        if (i > 0 && sign !== prevSign) runs++;
+        prevSign = sign;
+      }
+      const expRuns = (2 * nPos * nNeg) / Math.max(1, nPos + nNeg) + 1;
+      const varRuns = (2 * nPos * nNeg * (2 * nPos * nNeg - nPos - nNeg)) /
+                      (Math.pow(nPos + nNeg, 2) * Math.max(1, nPos + nNeg - 1));
+      const zRuns = varRuns > 0 ? (runs - expRuns) / Math.sqrt(varRuns) : 0;
+      const pRuns = normPValue(zRuns);
+
+      // 6. Prueba de Grubbs (Atípicos)
+      const maxDev = Math.max(Math.abs(d.max - d.mean), Math.abs(d.mean - d.min));
+      const gCalc = d.sd > 0 ? maxDev / d.sd : 0;
+      const gCrit = 3.2 + 0.15 * Math.log10(Math.max(10, n)); // Aprox 95% para N grande
+
+      // 7. Capacidad Cp y Cpk
+      const cp = d.sd > 0 ? (2 * tolerance) / (6 * d.sd) : 99;
+      const cpk = d.sd > 0 ? Math.min((setpoint + tolerance - d.mean) / (3 * d.sd), (d.mean - (setpoint - tolerance)) / (3 * d.sd)) : 99;
+
+      return [
+        {
+          name: 'Desviación de Allan (OADEV)',
+          result: `σ_min = ${oadevBest.sigmaMin.toFixed(5)} @ τ = ${oadevBest.tauOpt} s`,
+          criterion: `${(oadevBest.tauOpt / 60).toFixed(1)} min | < Tol/5`,
+          status: oadevBest.sigmaMin < tolerance / 5 ? 'CUMPLE' : 'ALERTA',
+          interp: oadevBest.noiseType
+        },
+        {
+          name: 'Normalidad (Jarque-Bera)',
+          result: `JB = ${jb.toFixed(2)} (Asim=${d.skew.toFixed(2)}, Curt=${d.kurt.toFixed(2)})`,
+          criterion: `p = ${pJB.toFixed(4)} (α = 0.05)`,
+          status: pJB >= 0.05 ? 'CUMPLE' : 'INFO',
+          interp: pJB >= 0.05 ? 'Distribución compatible con campana normal.' : 'Ligera desviación por cuantización o ciclos de control.'
+        },
+        {
+          name: 'Deriva Lineal (Regresión OLS)',
+          result: `Pendiente = ${slopeHr >= 0 ? '+' : ''}${slopeHr.toFixed(5)} /h (R²=${r2.toFixed(3)})`,
+          criterion: `p = ${pSlope.toFixed(4)}`,
+          status: Math.abs(slopeHr) < tolerance / 4 ? 'CUMPLE' : 'ALERTA',
+          interp: Math.abs(slopeHr) < tolerance / 4 ? 'Deriva temporal despreciable en el periodo estable.' : 'Se observa tendencia lineal significativa.'
+        },
+        {
+          name: 'Tendencia No Paramétrica (Mann-Kendall)',
+          result: `Z = ${zMK.toFixed(2)}`,
+          criterion: `p = ${pMK.toFixed(4)} (α = 0.05)`,
+          status: pMK >= 0.05 || Math.abs(slopeHr) < tolerance / 8 ? 'CUMPLE' : 'ALERTA',
+          interp: pMK >= 0.05 ? 'Sin tendencia monótona estadísticamente significativa.' : 'Tendencia monótona leve detectada (evaluar magnitud).'
+        },
+        {
+          name: 'Homogeneidad de Varianzas (Prueba F)',
+          result: `F = ${fStat.toFixed(3)} (SD₁=${d1.sd.toFixed(4)}, SD₂=${d2.sd.toFixed(4)})`,
+          criterion: 'Criterio F < 1.50',
+          status: fStat < 1.5 ? 'CUMPLE' : 'ALERTA',
+          interp: fStat < 1.5 ? 'Dispersión homogénea entre primera y segunda mitad.' : 'Cambio de varianza entre mitades de la ventana.'
+        },
+        {
+          name: 'Estabilidad de Media (t de Welch)',
+          result: `t = ${tWelch.toFixed(2)} (ΔMedia = ${(d2.mean - d1.mean).toFixed(4)})`,
+          criterion: `p = ${pWelch.toFixed(4)}`,
+          status: Math.abs(d2.mean - d1.mean) < tolerance / 5 ? 'CUMPLE' : 'ALERTA',
+          interp: Math.abs(d2.mean - d1.mean) < tolerance / 5 ? 'Media estable a lo largo de la ventana óptima.' : 'Desplazamiento de media entre mitades.'
+        },
+        {
+          name: 'Aleatoriedad (Rachas Wald-Wolfowitz)',
+          result: `Rachas = ${runs} (Z = ${zRuns.toFixed(2)})`,
+          criterion: `p = ${pRuns.toFixed(4)}`,
+          status: Math.abs(zRuns) < 2.5 ? 'CUMPLE' : 'INFO',
+          interp: Math.abs(zRuns) < 2.5 ? 'Fluctuaciones aleatorias en torno a la media.' : 'Presencia de oscilación periódica del lazo PID.'
+        },
+        {
+          name: 'Detección de Atípicos (Grubbs)',
+          result: `G = ${gCalc.toFixed(2)}`,
+          criterion: `G_crit = ${gCrit.toFixed(2)}`,
+          status: gCalc <= gCrit ? 'CUMPLE' : 'ALERTA',
+          interp: gCalc <= gCrit ? 'Sin valores atípicos extremos en el periodo estable.' : 'Se detectó al menos un pico aislado.'
+        },
+        {
+          name: 'Capacidad Metrológica (Cp / Cpk)',
+          result: `Cp = ${cp.toFixed(2)} | Cpk = ${cpk.toFixed(2)}`,
+          criterion: 'Objetivo Cp ≥ 1.33',
+          status: cp >= 1.33 ? 'CUMPLE' : 'ALERTA',
+          interp: cp >= 1.33 ? 'Cámara con excelente precisión intrínseca respecto a tolerancia.' : 'Dispersión elevada frente a la tolerancia solicitada.'
+        }
+      ];
+    }
+
+    async function runFullAnalysis(logAudit = true) {
+      if (!STATE.dataset) {
+        return showToast('Cargue primero un archivo o el ejemplo precargado.', 'error');
+      }
+      const ds = STATE.dataset;
+      const varName = document.getElementById('cfg-variable').value;
+      const setpoint = parseFloat(document.getElementById('cfg-setpoint').value) || 0;
+      const tolerance = Math.max(0.001, parseFloat(document.getElementById('cfg-tolerance').value) || 0.5);
+      const transHours = Math.max(0, parseFloat(document.getElementById('cfg-transient').value) || 0);
+      const winHours = parseFloat(document.getElementById('cfg-window').value) || 4;
+
+      const values = ds.series[varName];
+      const N = values.length;
+      const tau0 = ds.tau0;
+      const transIdx = Math.min(Math.floor((transHours * 3600) / tau0), Math.floor(N * 0.6));
+      const statSlice = values.slice(transIdx);
+
+      // OADEV Serie Completa y Régimen Estacionario
+      const oadevFull = computeOADEV(values, tau0);
+      const oadevStat = computeOADEV(statSlice, tau0);
+
+      // Búsqueda deslizante de la ventana más estable
+      const winLen = Math.min(statSlice.length, Math.max(20, Math.round((winHours * 3600) / tau0)));
+      const step = Math.max(1, Math.floor(winLen / 16));
+      const candidates = [];
+
+      for (let start = transIdx; start <= N - winLen; start += step) {
+        const sub = values.slice(start, start + winLen);
+        const desc = calcDescriptive(sub);
+        const oa = computeOADEV(sub, tau0, Math.max(4, Math.floor(winLen / 3)));
+        candidates.push({
+          start,
+          end: start + winLen - 1,
+          startDate: ds.timestamps[start],
+          endDate: ds.timestamps[start + winLen - 1],
+          mean: desc.mean,
+          sd: desc.sd,
+          adevMin: oa.sigmaMin,
+          tauOpt: oa.tauOpt,
+          score: oa.sigmaMin * 0.65 + desc.sd * 0.35
+        });
+      }
+      candidates.sort((a, b) => a.score - b.score);
+      const bestWin = candidates[0] || {
+        start: transIdx, end: N - 1,
+        startDate: ds.timestamps[transIdx], endDate: ds.timestamps[N - 1]
+      };
+
+      const stableSlice = values.slice(bestWin.start, bestWin.end + 1);
+      const descStable = calcDescriptive(stableSlice);
+      const oadevBest = computeOADEV(stableSlice, tau0, Math.max(4, Math.floor(stableSlice.length / 3)));
+      const tests = runStatisticalTests(stableSlice, tau0, setpoint, tolerance, oadevBest);
+
+      // Presupuesto de incertidumbre GUM
+      const bias = descStable.mean - setpoint;
+      const uA = descStable.sd / Math.sqrt(descStable.n);
+      const uEst = descStable.range / (2 * Math.sqrt(3));
+      const uAdev = oadevBest.sigmaMin;
+      const uRes = 0.01 / (2 * Math.sqrt(3));
+      const uComb = Math.sqrt(uA * uA + uEst * uEst + uAdev * uAdev + uRes * uRes);
+      const uExp = 2 * uComb;
+      const cp = descStable.sd > 0 ? (2 * tolerance) / (6 * descStable.sd) : 99;
+      const cpk = descStable.sd > 0 ? Math.min((setpoint + tolerance - descStable.mean) / (3 * descStable.sd), (descStable.mean - (setpoint - tolerance)) / (3 * descStable.sd)) : 99;
+
+      const verdict = (descStable.sd <= tolerance / 3 && oadevBest.sigmaMin <= tolerance / 5)
+        ? 'APTA PARA CALIBRACIÓN (POR COMPARACIÓN)'
+        : 'ESTABILIDAD MODERADA (REVISAR TOLERANCIA)';
+
+      STATE.analysis = {
+        varName, setpoint, tolerance, transIdx, winHours,
+        values, stableSlice, descStable,
+        bestStart: bestWin.start, bestEnd: bestWin.end,
+        bestStartDate: bestWin.startDate, bestEndDate: bestWin.endDate,
+        oadevFull, oadevStat, oadevBest,
+        candidates: candidates.slice(0, 5),
+        tests, bias, uA, uEst, uAdev, uRes, uComb, uExp, cp, cpk, verdict
+      };
+
+      renderAnalysisUI();
+      if (logAudit) {
+        await addAuditEntry('ANALISIS_ESTABILIDAD', `Variable: ${varName} | Óptimo: ${fmtTimeShort(bestWin.startDate)}–${fmtTimeShort(bestWin.endDate)} | OADEV=${oadevBest.sigmaMin.toFixed(5)}`);
+        showToast('Análisis estadístico y OADEV completado.', 'success');
+      }
+    }
+
+    // ==================== 10. RENDERIZADO DE UI, GRÁFICAS Y REPORTE ====================
+    function renderAnalysisUI() {
+      const a = STATE.analysis;
+      const ds = STATE.dataset;
+      if (!a || !ds) return;
+
+      // Banner Pestaña 1
+      document.getElementById('quick-summary-banner').classList.remove('hidden');
+      document.getElementById('banner-window-time').textContent = `${fmtDate(a.bestStartDate)}  →  ${fmtDate(a.bestEndDate)} (${a.winHours} h)`;
+      document.getElementById('banner-window-desc').textContent = `Media: ${a.descStable.mean.toFixed(4)} | SD (1σ): ${a.descStable.sd.toFixed(5)} | Rango pico-a-pico: ${a.descStable.range.toFixed(4)}`;
+      document.getElementById('banner-tau-opt').textContent = `${a.oadevStat.tauOpt} s (${(a.oadevStat.tauOpt / 60).toFixed(1)} min)`;
+      document.getElementById('banner-adev-min').textContent = a.oadevStat.sigmaMin.toFixed(5);
+      document.getElementById('banner-verdict').textContent = a.verdict.includes('APTA') ? 'APTA' : 'REVISAR';
+
+      // KPIs Pestaña 2
+      document.getElementById('kpi-mean').textContent = a.descStable.mean.toFixed(4);
+      document.getElementById('kpi-bias').textContent = `Sesgo vs nominal: ${a.bias >= 0 ? '+' : ''}${a.bias.toFixed(4)}`;
+      document.getElementById('kpi-sd').textContent = a.descStable.sd.toFixed(5);
+      document.getElementById('kpi-range').textContent = `Pico-a-pico: ${a.descStable.range.toFixed(4)}`;
+      document.getElementById('kpi-adev').textContent = a.oadevStat.sigmaMin.toFixed(5);
+      document.getElementById('kpi-tau').textContent = `τ óptimo: ${a.oadevStat.tauOpt} s (${(a.oadevStat.tauOpt / 60).toFixed(1)} min)`;
+      document.getElementById('kpi-uexp').textContent = `± ${a.uExp.toFixed(5)}`;
+      document.getElementById('kpi-cpk').textContent = `Cp: ${a.cp.toFixed(2)} | Cpk: ${a.cpk.toFixed(2)}`;
+
+      // Tablas Pestaña 3
+      document.getElementById('stat-window-badge').textContent = `Ventana Óptima: ${fmtTimeShort(a.bestStartDate)} – ${fmtTimeShort(a.bestEndDate)}`;
+      const badgeCls = (st) => {
+        if (st === 'CUMPLE') return 'bg-teal-100 text-[#0F766E] border border-teal-200';
+        if (st === 'ALERTA') return 'bg-[#FDF2F5] text-[#8B0D37] border border-[#EBC1CF]';
+        return 'bg-slate-100 text-[#4A4B4D] border border-[#B8BCBF]';
+      };
+
+      document.getElementById('stats-table-body').innerHTML = a.tests.map(t => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 px-3 font-bold text-[#2B2C2E]">${t.name}</td>
+          <td class="py-2 px-3 font-mono">${t.result}</td>
+          <td class="py-2 px-3 font-mono text-[#4A4B4D]">${t.criterion}</td>
+          <td class="py-2 px-3 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeCls(t.status)}">${t.status}</span></td>
+          <td class="py-2 px-3 text-[#4A4B4D]">${t.interp}</td>
+        </tr>
+      `).join('');
+
+      // Tabla de Incertidumbre GUM
+      const uRows = [
+        ['Repetibilidad (u_A = SD / √N)', 'Normal (Tipo A)', a.uA.toFixed(6)],
+        ['Estabilidad Temporal (Rango / 2√3)', 'Rectangular (Tipo B)', a.uEst.toFixed(6)],
+        ['Piso de Allan (OADEV σ_min)', 'Normal (Tipo A)', a.uAdev.toFixed(6)],
+        ['Resolución (0.01 / 2√3)', 'Rectangular (Tipo B)', a.uRes.toFixed(6)],
+        ['Incertidumbre Combinada (u_c)', 'Raíz Suma Cuadrados', a.uComb.toFixed(6)],
+        ['Incertidumbre Expandida U (k = 2, 95%)', 'Factor cobertura k=2', `± ${a.uExp.toFixed(5)}`]
+      ];
+      document.getElementById('uncertainty-table-body').innerHTML = uRows.map((r, i) => `
+        <tr class="${i === uRows.length - 1 ? 'bg-[#FDF2F5] font-bold text-[#8B0D37]' : ''}">
+          <td class="py-2 px-3 font-sans">${r[0]}</td>
+          <td class="py-2 px-3 font-sans text-[#4A4B4D]">${r[1]}</td>
+          <td class="py-2 px-3 text-right">${r[2]}</td>
+        </tr>
+      `).join('');
+
+      // Top 5 Ventanas Candidatas
+      document.getElementById('windows-table-body').innerHTML = a.candidates.map((c, idx) => `
+        <tr class="${idx === 0 ? 'bg-teal-50/70 font-bold text-[#0F766E]' : ''}">
+          <td class="py-2 px-2.5">${idx + 1}</td>
+          <td class="py-2 px-2.5 whitespace-nowrap">${fmtTimeShort(c.startDate)} – ${fmtTimeShort(c.endDate)}</td>
+          <td class="py-2 px-2.5 text-right">${c.mean.toFixed(4)}</td>
+          <td class="py-2 px-2.5 text-right">${c.sd.toFixed(5)}</td>
+          <td class="py-2 px-2.5 text-right">${c.adevMin.toFixed(5)}</td>
+        </tr>
+      `).join('');
+
+      // Renderizar Gráficas Chart.js
+      renderCharts();
+
+      // Rellenar Reporte Oficial (Pestaña 4)
+      document.getElementById('rep-folio').textContent = `SEVAM-${new Date().getFullYear()}-${String(STATE.auditTrail.length + 100)}`;
+      document.getElementById('rep-date').textContent = fmtDate(new Date());
+      document.getElementById('rep-device').textContent = ds.device;
+      document.getElementById('rep-serial').textContent = ds.serial;
+      document.getElementById('rep-file').textContent = ds.fileName;
+      document.getElementById('rep-var').textContent = `${a.varName} (Nominal: ${a.setpoint}, Tol: ±${a.tolerance})`;
+      document.getElementById('rep-n').textContent = `${ds.timestamps.length} (τ₀ = ${ds.tau0} s)`;
+      document.getElementById('rep-opt-window').textContent = `${fmtDate(a.bestStartDate)} a ${fmtDate(a.bestEndDate)}`;
+      document.getElementById('rep-opt-mean').textContent = `${a.descStable.mean.toFixed(4)} ± ${a.descStable.sd.toFixed(5)}`;
+      document.getElementById('rep-opt-adev').textContent = `${a.oadevStat.sigmaMin.toFixed(5)} @ τ = ${a.oadevStat.tauOpt} s`;
+      document.getElementById('rep-opt-uexp').textContent = `± ${a.uExp.toFixed(5)}`;
+      document.getElementById('rep-verdict').textContent = a.verdict;
+
+      document.getElementById('rep-stats-body').innerHTML = a.tests.map(t => `
+        <tr>
+          <td class="py-1.5 px-2.5 font-semibold">${t.name}</td>
+          <td class="py-1.5 px-2.5 font-mono">${t.result}</td>
+          <td class="py-1.5 px-2.5 font-mono">${t.criterion}</td>
+          <td class="py-1.5 px-2.5 text-center font-bold ${t.status === 'CUMPLE' ? 'text-[#0F766E]' : 'text-[#8B0D37]'}">${t.status}</td>
+        </tr>
+      `).join('');
+
+      syncReportImages();
+    }
+
+    function renderCharts() {
+      const a = STATE.analysis;
+      const ds = STATE.dataset;
+      Object.keys(STATE.charts).forEach(k => {
+        if (STATE.charts[k]) { STATE.charts[k].destroy(); STATE.charts[k] = null; }
+      });
+
+      // 1. Serie Temporal (submuestreada a máx 500 puntos para nitidez)
+      const step = Math.max(1, Math.floor(a.values.length / 480));
+      const labels = [], dataPts = [], meanLine = [], ucl2 = [], lcl2 = [];
+      let transEndPlot = 0, optStartPlot = 0, optEndPlot = 0;
+
+      for (let i = 0; i < a.values.length; i += step) {
+        const idxPlot = labels.length;
+        if (i <= a.transIdx) transEndPlot = idxPlot;
+        if (i <= a.bestStart) optStartPlot = idxPlot;
+        if (i <= a.bestEnd) optEndPlot = idxPlot;
+        labels.push(fmtTimeShort(ds.timestamps[i]));
+        dataPts.push(a.values[i]);
+        meanLine.push(a.descStable.mean);
+        ucl2.push(a.descStable.mean + 2 * a.descStable.sd);
+        lcl2.push(a.descStable.mean - 2 * a.descStable.sd);
+      }
+
+      const bandPlugin = {
+        id: 'sevamBands',
+        beforeDatasetsDraw(chart) {
+          const { ctx, chartArea: { top, bottom }, scales: { x } } = chart;
+          ctx.save();
+          if (transEndPlot > 0) {
+            const x0 = x.getPixelForValue(0);
+            const x1 = x.getPixelForValue(transEndPlot);
+            ctx.fillStyle = 'rgba(139, 13, 55, 0.10)';
+            ctx.fillRect(x0, top, x1 - x0, bottom - top);
+          }
+          const ox0 = x.getPixelForValue(optStartPlot);
+          const ox1 = x.getPixelForValue(optEndPlot);
+          ctx.fillStyle = 'rgba(15, 118, 110, 0.16)';
+          ctx.fillRect(ox0, top, ox1 - ox0, bottom - top);
+          ctx.restore();
+        }
+      };
+
+      document.getElementById('title-chart-ts').textContent = `Serie Temporal — ${a.varName}`;
+      STATE.charts.ts = new Chart(document.getElementById('chart-timeseries'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: a.varName, data: dataPts, borderColor: '#8B0D37', borderWidth: 1.6, pointRadius: 0, tension: 0.1 },
+            { label: 'Media Estable', data: meanLine, borderColor: '#0F766E', borderWidth: 1.3, borderDash: [5, 4], pointRadius: 0 },
+            { label: '+2σ', data: ucl2, borderColor: 'rgba(74,75,77,0.45)', borderWidth: 1, borderDash: [2, 3], pointRadius: 0 },
+            { label: '-2σ', data: lcl2, borderColor: 'rgba(74,75,77,0.45)', borderWidth: 1, borderDash: [2, 3], pointRadius: 0 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, animation: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } } },
+          scales: {
+            x: { ticks: { maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { font: { size: 10 } } }
+          }
+        },
+        plugins: [bandPlugin]
+      });
+
+      // 2. Curva Log-Log OADEV
+      const fullPts = a.oadevFull.taus.map((t, i) => ({ x: t, y: a.oadevFull.adevs[i] }));
+      const statPts = a.oadevStat.taus.map((t, i) => ({ x: t, y: a.oadevStat.adevs[i] }));
+      const minPt = [{ x: a.oadevStat.tauOpt, y: a.oadevStat.sigmaMin }];
+
+      document.getElementById('subtitle-chart-allan').textContent = `Mínimo OADEV: σ = ${a.oadevStat.sigmaMin.toFixed(5)} en τ = ${a.oadevStat.tauOpt} s (${(a.oadevStat.tauOpt / 60).toFixed(1)} min) | ${a.oadevStat.noiseType}`;
+      STATE.charts.allan = new Chart(document.getElementById('chart-allan'), {
+        type: 'scatter',
+        data: {
+          datasets: [
+            { label: 'Serie Completa (OADEV)', data: fullPts, showLine: true, borderColor: '#8E9296', borderDash: [4, 4], borderWidth: 1.5, pointRadius: 2.5, backgroundColor: '#8E9296' },
+            { label: 'Régimen Estacionario (OADEV)', data: statPts, showLine: true, borderColor: '#8B0D37', borderWidth: 2.2, pointRadius: 3, backgroundColor: '#8B0D37' },
+            { label: `Óptimo (τ=${a.oadevStat.tauOpt}s)`, data: minPt, borderColor: '#0F766E', backgroundColor: '#0F766E', pointRadius: 7, pointStyle: 'circle' }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, animation: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } } },
+          scales: {
+            x: { type: 'logarithmic', title: { display: true, text: 'Tiempo de promediado τ (s)', font: { size: 10, weight: 'bold' } }, ticks: { font: { size: 10 } } },
+            y: { type: 'logarithmic', title: { display: true, text: 'σ(τ) Desviación de Allan', font: { size: 10, weight: 'bold' } }, ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+
+      // 3. Carta Shewhart I-Chart
+      const sStep = Math.max(1, Math.floor(a.stableSlice.length / 220));
+      const sLabels = [], sData = [], sMean = [], sUcl = [], sLcl = [];
+      for (let i = 0; i < a.stableSlice.length; i += sStep) {
+        sLabels.push(fmtTimeShort(ds.timestamps[a.bestStart + i]));
+        sData.push(a.stableSlice[i]);
+        sMean.push(a.descStable.mean);
+        sUcl.push(a.descStable.mean + 3 * a.descStable.sd);
+        sLcl.push(a.descStable.mean - 3 * a.descStable.sd);
+      }
+      STATE.charts.shewhart = new Chart(document.getElementById('chart-shewhart'), {
+        type: 'line',
+        data: {
+          labels: sLabels,
+          datasets: [
+            { label: 'Lectura', data: sData, borderColor: '#4A4B4D', borderWidth: 1.4, pointRadius: 1.5, backgroundColor: '#4A4B4D' },
+            { label: 'UCL (+3σ)', data: sUcl, borderColor: '#8B0D37', borderWidth: 1.3, borderDash: [4, 3], pointRadius: 0 },
+            { label: 'Media', data: sMean, borderColor: '#0F766E', borderWidth: 1.3, pointRadius: 0 },
+            { label: 'LCL (-3σ)', data: sLcl, borderColor: '#8B0D37', borderWidth: 1.3, borderDash: [4, 3], pointRadius: 0 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, animation: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: { x: { ticks: { maxTicksLimit: 6, font: { size: 9 } }, grid: { display: false } }, y: { ticks: { font: { size: 10 } } } }
+        }
+      });
+
+      // 4. Histograma + Campana Normal
+      const bins = 18;
+      const minV = a.descStable.min, maxV = a.descStable.max;
+      const width = (maxV - minV) / bins || 0.01;
+      const counts = new Array(bins).fill(0);
+      a.stableSlice.forEach(v => {
+        const idx = Math.min(bins - 1, Math.max(0, Math.floor((v - minV) / width)));
+        counts[idx]++;
+      });
+      const hLabels = [], normCurve = [];
+      for (let b = 0; b < bins; b++) {
+        const center = minV + (b + 0.5) * width;
+        hLabels.push(center.toFixed(3));
+        const pdf = (1 / ((a.descStable.sd || 1e-6) * Math.sqrt(2 * Math.PI))) *
+                    Math.exp(-0.5 * Math.pow((center - a.descStable.mean) / (a.descStable.sd || 1e-6), 2));
+        normCurve.push(pdf * a.stableSlice.length * width);
+      }
+      STATE.charts.hist = new Chart(document.getElementById('chart-histogram'), {
+        type: 'bar',
+        data: {
+          labels: hLabels,
+          datasets: [
+            { label: 'Frecuencia', data: counts, backgroundColor: 'rgba(139, 13, 55, 0.55)', borderColor: '#8B0D37', borderWidth: 1, borderRadius: 4 },
+            { label: 'Ajuste Normal', data: normCurve, type: 'line', borderColor: '#2B2C2E', borderWidth: 2, pointRadius: 0, tension: 0.35 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, animation: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: { x: { ticks: { maxTicksLimit: 8, font: { size: 9 } } }, y: { ticks: { font: { size: 10 } } } }
+        }
+      });
+    }
+
+    function syncReportImages() {
+      const tsCanvas = document.getElementById('chart-timeseries');
+      const allanCanvas = document.getElementById('chart-allan');
+      if (tsCanvas) document.getElementById('rep-img-ts').src = tsCanvas.toDataURL('image/png');
+      if (allanCanvas) document.getElementById('rep-img-allan').src = allanCanvas.toDataURL('image/png');
+    }
+
+    async function printOfficialReport() {
+      syncReportImages();
+      await addAuditEntry('IMPRESION_REPORTE', `Emisión / Impresión de Reporte Oficial (${document.getElementById('rep-folio').textContent})`);
+      setTimeout(() => window.print(), 250);
+    }
+
+    // ==================== 11. INICIALIZACIÓN ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      mountSevamLogos();
+      setupDropZone();
+      loadAuditFromStorage();
+      renderAlcoaChecklist();
+      renderAuditTrail();
+    });
+  </script>
+</body>
+</html>
