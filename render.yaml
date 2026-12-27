@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: simulador-tukey-gage-rr
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: ./tukey-gage-rr
